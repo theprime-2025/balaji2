@@ -81,9 +81,11 @@ const AppContent: React.FC = () => {
 
   // Global Modal States
   const [printBill, setPrintBill] = useState<Bill | null>(null);
+  const [printAutoAction, setPrintAutoAction] = useState<'print' | 'pdf' | 'jpeg' | undefined>(undefined);
   const [isBillGeneratorOpen, setIsBillGeneratorOpen] = useState(false);
   const [generatorBorewell, setGeneratorBorewell] = useState<Borewell | undefined>(undefined);
   const [generatorBillType, setGeneratorBillType] = useState<BillType>('CUSTOMER');
+  const [generatorBill, setGeneratorBill] = useState<Bill | undefined>(undefined);
 
   // Customer / Borewell selected via Global Search or Tables
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
@@ -125,11 +127,13 @@ const AppContent: React.FC = () => {
     );
   }
 
-  const handleOpenPrint = (bill: Bill) => {
+  const handleOpenPrint = (bill: Bill, autoAction?: 'print' | 'pdf' | 'jpeg') => {
     setPrintBill(bill);
+    setPrintAutoAction(autoAction);
   };
 
-  const handleOpenGenerator = (b?: Borewell, type: BillType = 'CUSTOMER') => {
+  const handleOpenGenerator = (b?: Borewell, type: BillType = 'CUSTOMER', bill?: Bill) => {
+    setGeneratorBill(bill);
     setGeneratorBorewell(b);
     setGeneratorBillType(type);
     setIsBillGeneratorOpen(true);
@@ -341,6 +345,10 @@ const AppContent: React.FC = () => {
               onGenerateBillForBorewell={(borewell) => handleOpenGenerator(borewell, 'CUSTOMER')}
               onGenerateBorewellBill={handleOpenGenerator}
               onAddPayment={() => setActiveModule('PAYMENTS')}
+              onEditBill={(bill) => {
+                const bw = repository.getBorewellById(bill.borewellId);
+                handleOpenGenerator(bw, bill.billType, bill);
+              }}
             />
           )}
 
@@ -378,7 +386,11 @@ const AppContent: React.FC = () => {
           bill={printBill}
           settings={settings}
           isOpen={Boolean(printBill)}
-          onClose={() => setPrintBill(null)}
+          initialAction={printAutoAction}
+          onClose={() => {
+            setPrintBill(null);
+            setPrintAutoAction(undefined);
+          }}
         />
       )}
 
@@ -388,7 +400,12 @@ const AppContent: React.FC = () => {
           isOpen={isBillGeneratorOpen}
           initialBorewell={generatorBorewell}
           initialBillType={generatorBillType}
-          onClose={() => setIsBillGeneratorOpen(false)}
+          initialBill={generatorBill}
+          onClose={() => {
+            setIsBillGeneratorOpen(false);
+            setGeneratorBill(undefined);
+            setGeneratorBorewell(undefined);
+          }}
           onBillCreated={(newBill) => {
             handleOpenPrint(newBill);
           }}

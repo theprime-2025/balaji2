@@ -44,23 +44,84 @@
 /* Print Specific Rules */
 @media print {
   /* Hide interactive application navigation and UI elements */
-  nav, header.app-header, aside, .no-print, button:not(.allow-print), .sidebar-container {
+  nav,
+  header.app-header,
+  aside,
+  .no-print,
+  .print-modal-header,
+  .print-modal-drawer,
+  button:not(.allow-print),
+  .sidebar-container,
+  #root > *:not(.print-modal-root) {
     display: none !important;
+    visibility: hidden !important;
   }
 
-  body, html {
+  body, html, #root {
     background: #ffffff !important;
     color: #000000 !important;
     margin: 0 !important;
     padding: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
-  .print-container {
+  /* Reset the modal backdrop and wrapper to normal document flow */
+  .print-modal-root {
+    position: static !important;
+    inset: auto !important;
+    z-index: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
     margin: 0 !important;
+    display: block !important;
+  }
+
+  .print-modal-body {
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+  }
+
+  .print-modal-transform-wrapper {
+    transform: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    width: 100% !important;
+    margin: 0 auto !important;
+  }
+
+  #print-document,
+  .print-container {
+    margin: 0 auto !important;
     padding: 0 !important;
     box-shadow: none !important;
     border: none !important;
     width: 100% !important;
+    display: block !important;
+    visibility: visible !important;
+    position: static !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-sizing: border-box !important;
+  }
+
+  #print-document * {
+    visibility: visible !important;
   }
 
   /* Prevent page breaks inside table rows */

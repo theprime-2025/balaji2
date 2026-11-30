@@ -34,8 +34,8 @@ export const BorewellContainerModal: React.FC<BorewellContainerModalProps> = ({
   const payments = repository.getPaymentsByBorewellId(borewell.id);
   const expenses = repository.getExpenses().filter(e => e.borewellId === borewell.id);
 
-  const customerBill = bills.find(b => b.billType === 'CUSTOMER');
-  const ownerBill = bills.find(b => b.billType === 'OWNER');
+  const customerBill = bills.find(b => b.billType === 'CUSTOMER' || b.billType === 'REBORE');
+  const ownerBill = bills.find(b => b.billType === 'OWNER' || b.billType === 'OWNER_REBORE');
 
   const totalBilled = customerBill ? customerBill.grandTotal : 0;
   const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
@@ -227,9 +227,15 @@ export const BorewellContainerModal: React.FC<BorewellContainerModalProps> = ({
                         <div className="flex items-center gap-2.5">
                           <span className="font-mono font-bold text-sm text-slate-900">{b.billNumber}</span>
                           <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
-                            b.billType === 'CUSTOMER' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                            b.billType === 'CUSTOMER'
+                              ? 'bg-blue-100 text-blue-800'
+                              : b.billType === 'REBORE'
+                                ? 'bg-cyan-100 text-cyan-800'
+                                : b.billType === 'OWNER_REBORE'
+                                  ? 'bg-purple-100 text-purple-800'
+                                  : 'bg-amber-100 text-amber-800'
                           }`}>
-                            {b.billType} BILL
+                            {b.billType.replace('_', ' ')} BILL
                           </span>
                           <span className="text-slate-500">Date: {b.billDate}</span>
                         </div>
@@ -330,7 +336,7 @@ export const BorewellContainerModal: React.FC<BorewellContainerModalProps> = ({
                         <p className="text-slate-700 mt-1">{e.description}</p>
                       </div>
                       <div className="text-right">
-                        <span className="font-mono font-bold text-sm text-rose-600">-{formatINR(e.amount)}</span>
+                        <span className="font-mono font-bold text-sm text-slate-900">{formatINR(e.amount)}</span>
                         <div className="text-[10px] text-slate-400">By: {e.createdBy}</div>
                       </div>
                     </div>

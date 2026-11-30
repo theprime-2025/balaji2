@@ -64,13 +64,18 @@ export function validateSlabsContinuity(slabs: DrillingRateSlab[]): string | nul
 
 export interface CalculationInput {
   totalDepth: number;
+  startDepth?: number;
+  splitOpenEndedSlabs?: boolean;
   rateConfig: DrillingRateConfig;
   casingQty?: number;
   casingRate?: number;
+  casingAmount?: number;
   callerQty?: number;
   callerRate?: number;
+  callerAmount?: number;
   weldingQty?: number;
   weldingRate?: number;
+  weldingAmount?: number;
   mealsCharge?: number;
   mealsType?: 'fixed' | 'calculated';
   mealsRate?: number;
@@ -86,20 +91,64 @@ export interface CalculationInput {
  * Calculates depth-wise charges and grand total automatically.
  * Follows exact formula as verified in Master Prompt:
  * E.g. 805 ft = 200*145 + 100*150 + 100*155 + 100*165 + 100*185 + 100*215 + 105*265 = 1,43,825.
+ *
+ * For REBORE bills, drilling starts from `startDepth` (old bore flushing depth) instead of 0 ft,
+ * charging only the newly drilled feet across the applicable rate slabs.
  */
 export function calculateDepthCharges(input: CalculationInput): DepthCalculationResult {
   const { totalDepth, rateConfig } = input;
-  const slabs = [...rateConfig.slabs].sort((a, b) => a.fromFeet - b.fromFeet);
-  const slabRows: CalculatedSlabRow[] = [];
+  const startDepth = Math.max(0, input.startDepth ?? 0);
+  const shouldExpand = (startDepth > 0) || Boolean(input.splitOpenEndedSlabs);
 
+  let slabs = [...rateConfig.slabs].sort((a, b) => a.fromFeet - b.fromFeet);
+
+  if (shouldExpand) {
+    const maxDepth = Math.max(totalDepth, startDepth);
+    const expanded: DrillingRateSlab[] = [];
+    for (const slab of slabs) {
+      if (slab.fromFeet >= 200 && slab.toFeet - slab.fromFeet > 100) {
+        let current = slab.fromFeet;
+        const limit = Math.min(slab.toFeet, maxDepth);
+        while (current < limit) {
+          const next = Math.min(current + 100, slab.toFeet);
+          expanded.push({
+            id: `${slab.id}-${current}`,
+            fromFeet: current,
+            toFeet: next,
+            ratePerFoot: slab.ratePerFoot,
+          });
+          current = next;
+        }
+        if (current < slab.toFeet) {
+          expanded.push({
+            id: `${slab.id}-${current}`,
+            fromFeet: current,
+            toFeet: slab.toFeet,
+            ratePerFoot: slab.ratePerFoot,
+          });
+        }
+      } else {
+        expanded.push(slab);
+      }
+    }
+    slabs = expanded;
+  }
+
+  const slabRows: CalculatedSlabRow[] = [];
   let drillingSubtotal = 0;
 
   for (const slab of slabs) {
+    // Skip slabs fully below or at the starting depth (already flushed/drilled)
+    if (slab.toFeet <= startDepth) {
+      continue;
+    }
+
+    // Break when total depth is reached or exceeded by this slab's start
     if (totalDepth <= slab.fromFeet) {
       break;
     }
 
-    const slabStart = slab.fromFeet;
+    const slabStart = Math.max(startDepth, slab.fromFeet);
     const slabEnd = Math.min(totalDepth, slab.toFeet);
     const feetInSlab = Math.max(0, slabEnd - slabStart);
 
@@ -124,15 +173,15 @@ export function calculateDepthCharges(input: CalculationInput): DepthCalculation
   // Add-ons
   const casingQty = input.casingQty ?? 0;
   const casingRate = input.casingRate ?? rateConfig.defaultCasingRate;
-  const casingAmount = casingQty * casingRate;
+  const casingAmount = input.casingAmount !== undefined ? input.casingAmount : (casingQty * casingRate);
 
   const callerQty = input.callerQty ?? 0;
   const callerRate = input.callerRate ?? rateConfig.defaultCallerRate;
-  const callerAmount = callerQty * callerRate;
+  const callerAmount = input.callerAmount !== undefined ? input.callerAmount : (callerQty * callerRate);
 
   const weldingQty = input.weldingQty ?? 0;
   const weldingRate = input.weldingRate ?? rateConfig.defaultWeldingRate;
-  const weldingAmount = weldingQty * weldingRate;
+  const weldingAmount = input.weldingAmount !== undefined ? input.weldingAmount : (weldingQty * weldingRate);
 
   // Meals
   const mealsType = input.mealsType ?? 'fixed';

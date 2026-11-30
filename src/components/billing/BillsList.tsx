@@ -1,6 +1,6 @@
 // Sri Balaji Borewells - Bills Management List (Customer Bills and Owner Bills)
-import React, { useState } from 'react';
-import { FileText, Printer, Search, Plus, Trash2, Pencil, Check, X, Users, Disc, CircleDollarSign, History } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { FileText, Printer, Search, Plus, Trash2, Pencil, Check, X, Users, Disc, CircleDollarSign, History, Image } from 'lucide-react';
 import { Bill, BillType, Borewell, Customer, Payment, PaymentMethod } from '../../types';
 import { repository } from '../../services/repository';
 import { formatINR } from '../../utils/depthCalculator';
@@ -9,7 +9,7 @@ import { CustomerList } from '../customers/CustomerList';
 import { BorewellList } from '../borewells/BorewellList';
 
 interface BillsListProps {
-  onOpenPrint: (bill: Bill) => void;
+  onOpenPrint: (bill: Bill, autoAction?: 'print' | 'pdf' | 'jpeg') => void;
   onOpenGenerator: (type?: BillType) => void;
   onSelectBill: (bill: Bill) => void;
   onSelectBorewell: (borewell: Borewell) => void;
@@ -17,6 +17,7 @@ interface BillsListProps {
   onGenerateBillForBorewell: (borewell: Borewell) => void;
   onGenerateBorewellBill: (borewell: Borewell, type: 'CUSTOMER' | 'OWNER') => void;
   onAddPayment: (borewell: Borewell) => void;
+  onEditBill?: (bill: Bill) => void;
 }
 
 export const BillsList: React.FC<BillsListProps> = ({
@@ -28,12 +29,16 @@ export const BillsList: React.FC<BillsListProps> = ({
   onGenerateBillForBorewell,
   onGenerateBorewellBill,
   onAddPayment,
+  onEditBill,
 }) => {
   const { canDelete, canRecordPayments, currentUser } = useAuth();
   const [activeSection, setActiveSection] = useState<'BILLS' | 'CUSTOMERS' | 'BOREWELLS'>('BILLS');
   const [bills, setBills] = useState<Bill[]>(() => repository.getBills());
+  const [customers, setCustomers] = useState<Customer[]>(() => repository.getCustomers());
+  const [borewells, setBorewells] = useState<Borewell[]>(() => repository.getBorewells());
   const [searchTerm, setSearchTerm] = useState('');
-  const [billTypeFilter, setBillTypeFilter] = useState<'ALL' | 'CUSTOMER' | 'OWNER'>('CUSTOMER');
+  const [billTypeFilter, setBillTypeFilter] = useState<'ALL' | 'CUSTOMER' | 'OWNER' | 'REBORE' | 'OWNER_REBORE'>('CUSTOMER');
+  const [previousTab, setPreviousTab] = useState<'ALL' | 'CUSTOMER' | 'OWNER' | 'REBORE' | 'OWNER_REBORE'>('CUSTOMER');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Paid' | 'Partial' | 'Unpaid'>('ALL');
   const [historyBill, setHistoryBill] = useState<Bill | null>(null);
   const [paymentBill, setPaymentBill] = useState<Bill | null>(null);
@@ -47,7 +52,21 @@ export const BillsList: React.FC<BillsListProps> = ({
 
   const refreshBills = () => {
     setBills([...repository.getBills()]);
+    setCustomers([...repository.getCustomers()]);
+    setBorewells([...repository.getBorewells()]);
   };
+
+  const customerMap = useMemo(() => {
+    const map = new Map<string, Customer>();
+    customers.forEach(c => map.set(c.id, c));
+    return map;
+  }, [customers]);
+
+  const borewellMap = useMemo(() => {
+    const map = new Map<string, Borewell>();
+    borewells.forEach(bw => map.set(bw.id, bw));
+    return map;
+  }, [borewells]);
 
   const openPaymentModal = (bill: Bill) => {
     setPaymentBill(bill);
@@ -117,21 +136,54 @@ export const BillsList: React.FC<BillsListProps> = ({
     }
   };
 
-  const filteredBills = bills.filter(b => {
+  const filteredBills = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
-    const matchesSearch =
-      !q ||
-      b.billNumber.toLowerCase().includes(q) ||
-      b.customerName.toLowerCase().includes(q) ||
-      b.borewellCode.toLowerCase().includes(q) ||
-      b.drillingLocation.toLowerCase().includes(q) ||
-      b.totalDepth.toString() === q;
+    const seenIds = new Set<string>();
 
-    const matchesType = billTypeFilter === 'ALL' || b.billType === billTypeFilter;
-    const matchesStatus = statusFilter === 'ALL' || b.status === statusFilter;
+    return bills.filter(b => {
+      // Prevent duplicate bills in search results
+      if (seenIds.has(b.id)) return false;
 
-    return matchesSearch && matchesType && matchesStatus;
-  });
+      const customer = customerMap.get(b.customerId);
+      const borewell = borewellMap.get(b.borewellId);
+
+      const matchesSearch = !q || (
+        // 1. Customer Name
+        Boolean(b.customerName && b.customerName.toLowerCase().includes(q)) ||
+        Boolean(customer?.name && customer.name.toLowerCase().includes(q)) ||
+
+        // 2. Village Name (in customer address field, village field, full address, city/taluk, or borewell location field)
+        Boolean(b.customerAddress && b.customerAddress.toLowerCase().includes(q)) ||
+        Boolean(b.drillingLocation && b.drillingLocation.toLowerCase().includes(q)) ||
+        Boolean(customer?.village && customer.village.toLowerCase().includes(q)) ||
+        Boolean(customer?.fullAddress && customer.fullAddress.toLowerCase().includes(q)) ||
+        Boolean(customer?.city && customer.city.toLowerCase().includes(q)) ||
+        Boolean(customer?.taluk && customer.taluk.toLowerCase().includes(q)) ||
+        Boolean(customer?.district && customer.district.toLowerCase().includes(q)) ||
+        Boolean(borewell?.location && borewell.location.toLowerCase().includes(q)) ||
+
+        // 3. Phone Number
+        Boolean(b.customerPhone && b.customerPhone.toLowerCase().includes(q)) ||
+        Boolean(customer?.phone && customer.phone.toLowerCase().includes(q)) ||
+        Boolean(customer?.altPhone && customer.altPhone.toLowerCase().includes(q)) ||
+
+        // 4. Bill Number & Borewell Code & Total Depth
+        Boolean(b.billNumber && b.billNumber.toLowerCase().includes(q)) ||
+        Boolean(b.borewellCode && b.borewellCode.toLowerCase().includes(q)) ||
+        Boolean(borewell?.borewellCode && borewell.borewellCode.toLowerCase().includes(q)) ||
+        b.totalDepth?.toString() === q
+      );
+
+      const matchesType = billTypeFilter === 'ALL' || b.billType === billTypeFilter;
+      const matchesStatus = statusFilter === 'ALL' || b.status === statusFilter;
+
+      if (matchesSearch && matchesType && matchesStatus) {
+        seenIds.add(b.id);
+        return true;
+      }
+      return false;
+    });
+  }, [bills, searchTerm, billTypeFilter, statusFilter, customerMap, borewellMap]);
 
   const handleDelete = (bill: Bill) => {
     if (!canDelete) {
@@ -196,6 +248,8 @@ export const BillsList: React.FC<BillsListProps> = ({
       <div role="tablist" aria-label="Bill sections" className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
         {([
           { id: 'CUSTOMER', label: 'Customer Bills' },
+          { id: 'REBORE', label: 'Re-Bore Customer Bills' },
+          { id: 'OWNER_REBORE', label: 'Re-Bore Owner Bills' },
           { id: 'OWNER', label: 'Owner Bills' },
           { id: 'ALL', label: 'All Bills' },
         ] as const).map(section => {
@@ -206,7 +260,12 @@ export const BillsList: React.FC<BillsListProps> = ({
               type="button"
               role="tab"
               aria-selected={isActive}
-              onClick={() => setBillTypeFilter(section.id)}
+              onClick={() => {
+                setBillTypeFilter(section.id);
+                if (section.id !== 'ALL') {
+                  setPreviousTab(section.id);
+                }
+              }}
               className={`rounded-xl px-4 py-2.5 text-xs font-bold transition-colors ${
                 isActive
                   ? 'bg-[#191f2d] text-white'
@@ -223,28 +282,68 @@ export const BillsList: React.FC<BillsListProps> = ({
       <div className="bg-white rounded-2xl p-4 md:p-5 border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            {billTypeFilter === 'CUSTOMER' ? 'Customer Bills' : billTypeFilter === 'OWNER' ? 'Owner Bills' : 'All Bills'}
+            {searchTerm.trim()
+              ? `Bills for "${searchTerm.trim()}"`
+              : (billTypeFilter === 'CUSTOMER'
+                ? 'Customer Bills'
+                : billTypeFilter === 'REBORE'
+                  ? 'Re-Bore Customer Bills'
+                  : billTypeFilter === 'OWNER_REBORE'
+                    ? 'Re-Bore Owner Bills'
+                    : billTypeFilter === 'OWNER'
+                      ? 'Owner Bills'
+                      : 'All Bills')}
           </h1>
           <p className="text-xs text-slate-500">
-            {billTypeFilter === 'OWNER'
-              ? 'Internal owner drilling statements'
-              : billTypeFilter === 'CUSTOMER'
-                ? 'Customer invoices and payment statements'
-                : 'Customer invoices and owner drilling statements'}
+            {searchTerm.trim()
+              ? 'Showing all matching bills by customer name, village, phone, or bill number'
+              : (billTypeFilter === 'OWNER'
+                ? 'Internal owner drilling statements'
+                : billTypeFilter === 'OWNER_REBORE'
+                  ? 'Internal owner re-borewell drilling and material expenses'
+                  : billTypeFilter === 'REBORE'
+                    ? 'Flushing, deepening and re-drilling bills for customers'
+                    : billTypeFilter === 'CUSTOMER'
+                      ? 'Customer invoices and payment statements'
+                      : 'Customer invoices, re-borewell bills and owner drilling statements')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
           {/* Search */}
-          <div className="relative flex-1 md:w-60">
+          <div className="relative flex-1 md:w-64">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             <input
               type="text"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search bill #, customer, BW code..."
-              className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              onChange={(e) => {
+                const val = e.target.value;
+                setSearchTerm(val);
+                if (val.trim()) {
+                  if (billTypeFilter !== 'ALL') {
+                    setPreviousTab(billTypeFilter);
+                    setBillTypeFilter('ALL');
+                  }
+                } else {
+                  setBillTypeFilter(previousTab);
+                }
+              }}
+              placeholder="Search bill #, customer, village, phone..."
+              className="w-full pl-9 pr-7 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setBillTypeFilter(previousTab);
+                }}
+                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                title="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           {/* Status Filter */}
@@ -261,7 +360,7 @@ export const BillsList: React.FC<BillsListProps> = ({
 
           {/* Generate Button */}
           <button
-            onClick={() => onOpenGenerator('CUSTOMER')}
+            onClick={() => onOpenGenerator(billTypeFilter === 'ALL' ? 'CUSTOMER' : billTypeFilter)}
             className="px-4 py-2 bg-[#191f2d] hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" /> New Bill
@@ -300,11 +399,35 @@ export const BillsList: React.FC<BillsListProps> = ({
                   return (
                     <tr key={bill.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="p-3.5 font-mono font-bold text-slate-900 text-sm">
-                        {bill.billNumber}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span>{bill.billNumber}</span>
+                          {bill.billType === 'REBORE' && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                              RE-BORE
+                            </span>
+                          )}
+                          {bill.billType === 'OWNER_REBORE' && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                              RE-BORE OWNER
+                            </span>
+                          )}
+                          {bill.billType === 'OWNER' && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                              OWNER
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3.5">
                         <div className="font-bold text-slate-900">{bill.customerName}</div>
-                        <div className="font-mono text-xs text-cyan-800 font-semibold">{bill.borewellCode}</div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono text-xs text-cyan-800 font-semibold">{bill.borewellCode}</span>
+                          {(customerMap.get(bill.customerId)?.village || bill.drillingLocation || bill.customerAddress) && (
+                            <span className="text-[11px] text-slate-500 font-normal">
+                              • {customerMap.get(bill.customerId)?.village || bill.drillingLocation || bill.customerAddress}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3.5 text-slate-600 whitespace-nowrap">
                         {bill.billDate}
@@ -363,7 +486,7 @@ export const BillsList: React.FC<BillsListProps> = ({
                           <span className="font-mono font-bold text-emerald-600">
                             {formatINR(bill.amountReceived)}
                           </span>
-                          {canRecordPayments && (
+                          {canRecordPayments && bill.billType !== 'OWNER' && bill.billType !== 'OWNER_REBORE' && (
                             <button
                               onClick={() => openPaymentModal(bill)}
                               className="p-1 text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors"
@@ -395,13 +518,40 @@ export const BillsList: React.FC<BillsListProps> = ({
                       </td>
                       <td className="p-3.5 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => onOpenPrint(bill)}
-                            className="px-2.5 py-1 bg-slate-900 hover:bg-blue-600 text-white rounded-lg font-bold flex items-center gap-1 text-[11px] shadow transition-colors cursor-pointer"
-                            title="Open 4x6 / A4 Print Preview"
-                          >
-                            <Printer className="w-3.5 h-3.5" /> Print / 4×6
-                          </button>
+                          {onEditBill && (
+                            <button
+                              onClick={() => onEditBill(bill)}
+                              className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                              title="Edit Bill & Payment Allocation"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {/* Bill Actions: Print Bill, Download PDF, Download JPEG */}
+                          <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                            <button
+                              onClick={() => onOpenPrint(bill, 'print')}
+                              className="px-2 py-1 bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-600 rounded font-bold flex items-center gap-1 text-[11px] shadow-xs transition-colors cursor-pointer"
+                              title="Print Bill (4×6 / A4)"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-blue-600" />
+                              <span className="hidden sm:inline">Print</span>
+                            </button>
+                            <button
+                              onClick={() => onOpenPrint(bill, 'pdf')}
+                              className="p-1 bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-600 rounded font-bold flex items-center text-[11px] shadow-xs transition-colors cursor-pointer"
+                              title="Download PDF"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                            </button>
+                            <button
+                              onClick={() => onOpenPrint(bill, 'jpeg')}
+                              className="p-1 bg-white hover:bg-amber-50 text-slate-700 hover:text-amber-600 rounded font-bold flex items-center text-[11px] shadow-xs transition-colors cursor-pointer"
+                              title="Download JPEG (for WhatsApp / Mobile)"
+                            >
+                              <Image className="w-3.5 h-3.5 text-amber-600" />
+                            </button>
+                          </div>
                           <button
                             onClick={() => setHistoryBill(bill)}
                             className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"

@@ -127,7 +127,7 @@ export interface DepthCalculationResult {
   grandTotal: number;
 }
 
-export type BillType = 'CUSTOMER' | 'OWNER' | 'REBORE';
+export type BillType = 'CUSTOMER' | 'OWNER' | 'REBORE' | 'OWNER_REBORE';
 export type PaymentStatus = 'Unpaid' | 'Partial' | 'Paid';
 
 export interface BillRevision {
@@ -211,6 +211,21 @@ export interface DocumentRecord {
   remarks?: string;
 }
 
+export interface RationItem {
+  id: string;
+  itemName: string;     // e.g. Rice, Ragi, Atta, Oil, Dal, etc.
+  quantity: number;     // e.g. 25
+  unit: string;         // e.g. Kg, Liter, Bag, Packet, Quintal, etc.
+  ratePerUnit: number;  // e.g. 50
+  amount: number;       // e.g. 1250 (quantity * ratePerUnit, editable)
+}
+
+export interface RationDetails {
+  vendorName?: string;  // Shop / Vendor name (optional)
+  remarks?: string;     // Remarks (optional)
+  items: RationItem[];  // Multiple ration items
+}
+
 export type ExpenseCategory = 
   | 'Fuel' 
   | 'Repairs' 
@@ -218,6 +233,7 @@ export type ExpenseCategory =
   | 'Materials' 
   | 'Labour' 
   | 'Equipment' 
+  | 'Ration'
   | 'Other';
 
 export interface ExpenseRecord {
@@ -228,8 +244,11 @@ export interface ExpenseRecord {
   borewellId?: string;
   borewellCode?: string;
   description: string;
+  vehicleNumber?: string;
+  managerName?: string;
   createdBy: string;
   createdDate: string;
+  rationDetails?: RationDetails;
 }
 
 export interface PetrolBunkRecord {
@@ -242,11 +261,28 @@ export interface PetrolBunkRecord {
   createdDate: string;
 }
 
+export interface PetrolBunkVehicleEntry {
+  id: string;
+  vehicleNumber: string; // Vehicle / Lorry Number, e.g. "KA16 AB 1234"
+  managerName: string;   // Manager Name responsible for this vehicle, e.g. "Ramesh"
+  litres: number;        // Diesel Litres, e.g. 120
+  ratePerLitre?: number; // Optional rate per litre, e.g. 100
+  amount: number;        // Diesel Amount, e.g. 12000
+  driverName?: string;   // Optional driver name
+  remarks?: string;      // Optional remarks / site
+}
+
 export interface PetrolBunkPurchase {
   id: string;
   date: string;
   quantityLitres: number;
   ratePerLitre: number;
+  totalAmount?: number;
+  vehicles?: PetrolBunkVehicleEntry[];
+  vehicleNumber?: string;
+  managerName?: string;
+  driverName?: string;
+  remarks?: string;
 }
 
 export interface PetrolBunkPayment {

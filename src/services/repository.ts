@@ -7,6 +7,7 @@ import {
   DocumentRecord,
   ExpenseRecord,
   PetrolBunkRecord,
+  PetrolBunkVehicleEntry,
   CompanySettings,
   ActivityLog,
 } from '../types';
@@ -338,6 +339,8 @@ class RepositoryService {
           prefix = settings.ownerBillNumberPrefix;
         } else if (bill.billType === 'REBORE') {
           prefix = 'RBILL-2026-';
+        } else if (bill.billType === 'OWNER_REBORE') {
+          prefix = 'ORBILL-2026-';
         }
         const count = bills.filter(b => b.billType === bill.billType).length + 1;
         bill.billNumber = `${prefix}${String(count).padStart(3, '0')}`;
@@ -532,18 +535,50 @@ class RepositoryService {
     }>>(STORAGE_KEYS.PETROL_BUNKS, []);
     const bunks = stored.map(bunk => ({
       ...bunk,
-      purchases: bunk.purchases?.map(purchase => ({
-        id: purchase.id,
-        date: purchase.date,
-        quantityLitres: Number(purchase.quantityLitres) || 0,
-        ratePerLitre: Number(purchase.ratePerLitre) || 0,
-      })) || (
+      purchases: bunk.purchases?.map(purchase => {
+        const vehicles: PetrolBunkVehicleEntry[] = (purchase.vehicles || []).map(v => ({
+          id: v.id || `veh-${Date.now()}-${Math.random()}`,
+          vehicleNumber: v.vehicleNumber || '',
+          managerName: v.managerName || '',
+          litres: Number(v.litres) || 0,
+          ratePerLitre: v.ratePerLitre !== undefined ? Number(v.ratePerLitre) : undefined,
+          amount: Number(v.amount) || 0,
+          driverName: v.driverName || '',
+          remarks: v.remarks || '',
+        }));
+
+        const totalLitres = vehicles.length > 0
+          ? vehicles.reduce((s, v) => s + v.litres, 0)
+          : (Number(purchase.quantityLitres) || 0);
+
+        const totalAmount = vehicles.length > 0
+          ? vehicles.reduce((s, v) => s + v.amount, 0)
+          : (purchase.totalAmount !== undefined
+              ? Number(purchase.totalAmount)
+              : (Number(purchase.quantityLitres) || 0) * (Number(purchase.ratePerLitre) || 0));
+
+        const ratePerLitre = totalLitres > 0 && totalAmount > 0
+          ? Math.round((totalAmount / totalLitres) * 100) / 100
+          : (Number(purchase.ratePerLitre) || 0);
+
+        return {
+          ...purchase,
+          id: purchase.id,
+          date: purchase.date,
+          quantityLitres: totalLitres,
+          ratePerLitre,
+          totalAmount,
+          vehicles,
+        };
+      }) || (
         bunk.petrolQuantityLitres !== undefined
           ? [{
               id: `purchase-${bunk.id}`,
               date: bunk.createdDate,
               quantityLitres: Number(bunk.petrolQuantityLitres) || 0,
               ratePerLitre: 0,
+              totalAmount: Number(bunk.amount) || 0,
+              vehicles: [],
             }]
           : []
       ),

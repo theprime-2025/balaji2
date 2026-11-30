@@ -1,6 +1,6 @@
 // Sri Balaji Borewells - Reports & Financial Analytics Module
 import React from 'react';
-import { BarChart3, DollarSign, Disc, AlertCircle, FileSpreadsheet, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { BarChart3, DollarSign, Disc, AlertCircle, FileSpreadsheet, ArrowUpRight } from 'lucide-react';
 import { repository } from '../../services/repository';
 import { formatINR } from '../../utils/depthCalculator';
 import { Logo } from '../common/Logo';
@@ -12,7 +12,7 @@ export const ReportsManager: React.FC = () => {
   const payments = repository.getPayments();
   const expenses = repository.getExpenses();
 
-  const customerBills = bills.filter(b => b.billType === 'CUSTOMER');
+  const customerBills = bills.filter(b => b.billType === 'CUSTOMER' || b.billType === 'REBORE');
 
   // Totals
   const totalDrillingFeet = borewells.reduce((sum, b) => sum + (Number(b.totalDepth) || 0), 0);
@@ -20,7 +20,6 @@ export const ReportsManager: React.FC = () => {
   const totalCollected = payments.reduce((sum, p) => sum + p.amount, 0);
   const totalPending = Math.max(0, totalBilled - totalCollected);
   const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
-  const estimatedGrossProfit = totalCollected - totalExpenses;
 
   const currentMonth = new Date();
   const cashFlow = Array.from({ length: 6 }, (_, index) => {
@@ -164,13 +163,13 @@ export const ReportsManager: React.FC = () => {
 
         <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-bold uppercase mb-1">
-            <span>Gross Cash Margin</span>
-            <ArrowDownRight className="w-4 h-4 text-cyan-600" />
+            <span>Total Operational Expenses</span>
+            <DollarSign className="w-4 h-4 text-amber-600" />
           </div>
-          <div className={`text-2xl font-black font-mono ${estimatedGrossProfit >= 0 ? 'text-blue-900' : 'text-red-600'}`}>
-            {formatINR(estimatedGrossProfit)}
+          <div className="text-2xl font-black font-mono text-amber-700">
+            {formatINR(totalExpenses)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">Collections minus expenses ({formatINR(totalExpenses)})</div>
+          <div className="text-[11px] text-slate-500 mt-1">{expenses.length} Expense records tracked</div>
         </div>
       </div>
 

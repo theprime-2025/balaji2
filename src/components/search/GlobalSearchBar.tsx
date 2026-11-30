@@ -180,16 +180,41 @@ export const GlobalSearchBar: React.FC<GlobalSearchProps> = ({
   const expenses = allExpenses.filter(e => {
     if (!cleanQ) return false;
     const linkedLocation = recordLocationText(e.borewellId, e.borewellCode);
+    const vehicleMatches = Boolean(e.vehicleNumber && e.vehicleNumber.toLowerCase().includes(cleanQ));
+    const managerMatches = Boolean(e.managerName && e.managerName.toLowerCase().includes(cleanQ));
+    const rationMatches = e.rationDetails ? (
+      (Boolean(e.rationDetails.vendorName && e.rationDetails.vendorName.toLowerCase().includes(cleanQ))) ||
+      (Boolean(e.rationDetails.remarks && e.rationDetails.remarks.toLowerCase().includes(cleanQ))) ||
+      Boolean(e.rationDetails.items?.some(i =>
+        i.itemName.toLowerCase().includes(cleanQ) ||
+        i.unit.toLowerCase().includes(cleanQ) ||
+        String(i.quantity).includes(cleanQ) ||
+        String(i.ratePerUnit).includes(cleanQ)
+      ))
+    ) : false;
     return locationMatches(linkedLocation) || (
       e.description.toLowerCase().includes(cleanQ) ||
       e.category.toLowerCase().includes(cleanQ) ||
-      (e.borewellCode && e.borewellCode.toLowerCase().includes(cleanQ))
+      (e.borewellCode && e.borewellCode.toLowerCase().includes(cleanQ)) ||
+      vehicleMatches ||
+      managerMatches ||
+      rationMatches
     );
   });
 
   const petrolBunks = allPetrolBunks.filter(b => {
     if (!cleanQ) return false;
-    return b.name.toLowerCase().includes(cleanQ) || b.address.toLowerCase().includes(cleanQ);
+    if (b.name.toLowerCase().includes(cleanQ) || b.address.toLowerCase().includes(cleanQ)) return true;
+    return b.purchases?.some(p => {
+      if (p.vehicles?.some(v =>
+        v.vehicleNumber?.toLowerCase().includes(cleanQ) ||
+        v.managerName?.toLowerCase().includes(cleanQ) ||
+        Boolean(v.driverName && v.driverName.toLowerCase().includes(cleanQ))
+      )) return true;
+      if (p.vehicleNumber?.toLowerCase().includes(cleanQ)) return true;
+      if (p.managerName?.toLowerCase().includes(cleanQ)) return true;
+      return false;
+    });
   });
 
   const totalResults = customers.length + borewells.length + bills.length + documents.length + payments.length + expenses.length + petrolBunks.length;
@@ -383,9 +408,15 @@ export const GlobalSearchBar: React.FC<GlobalSearchProps> = ({
                         <div className="text-sm font-semibold text-slate-800 flex items-center gap-2">
                           <span className="font-mono">{bill.billNumber}</span>
                           <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${
-                            bill.billType === 'CUSTOMER' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                            bill.billType === 'CUSTOMER'
+                              ? 'bg-blue-100 text-blue-800'
+                              : bill.billType === 'REBORE'
+                                ? 'bg-cyan-100 text-cyan-800'
+                                : bill.billType === 'OWNER_REBORE'
+                                  ? 'bg-purple-100 text-purple-800'
+                                  : 'bg-amber-100 text-amber-800'
                           }`}>
-                            {bill.billType} Bill
+                            {bill.billType.replace('_', ' ')} Bill
                           </span>
                           <span className="text-xs text-slate-500">for {bill.customerName}</span>
                         </div>

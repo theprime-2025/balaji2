@@ -31,7 +31,7 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   const borewells = repository.getBorewellsByCustomerId(customer.id);
   const bills = repository.getBills().filter(b => b.customerId === customer.id);
   const payments = repository.getPayments().filter(p => p.customerId === customer.id);
-  const totalBilled = bills.filter(b => b.billType === 'CUSTOMER').reduce((sum, b) => sum + b.grandTotal, 0);
+  const totalBilled = bills.filter(b => b.billType === 'CUSTOMER' || b.billType === 'REBORE').reduce((sum, b) => sum + b.grandTotal, 0);
   const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
   const pendingBalance = Math.max(0, totalBilled - totalPaid);
 
@@ -209,9 +209,15 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                         <div className="flex items-center gap-2">
                           <span className="font-mono font-bold text-sm text-slate-900">{b.billNumber}</span>
                           <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
-                            b.billType === 'CUSTOMER' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                            b.billType === 'CUSTOMER'
+                              ? 'bg-blue-100 text-blue-800'
+                              : b.billType === 'REBORE'
+                                ? 'bg-cyan-100 text-cyan-800'
+                                : b.billType === 'OWNER_REBORE'
+                                  ? 'bg-purple-100 text-purple-800'
+                                  : 'bg-amber-100 text-amber-800'
                           }`}>
-                            {b.billType} Bill
+                            {b.billType.replace('_', ' ')} Bill
                           </span>
                           <span className="text-xs text-slate-500">Date: {b.billDate}</span>
                         </div>
