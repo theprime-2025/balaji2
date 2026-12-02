@@ -7,19 +7,54 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies & Build outputs
 node_modules
 dist
 dist-ssr
 *.local
+
+# Environment files & Credentials
 .env
 .env.*
+.env.local
+.env.development
+.env.development.local
+.env.production
+.env.production.local
+.env.test
+.env.test.local
 !.env.example
 
-# Editor directories and files
+# Keys, Certificates & Sensitive Secrets
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.der
+*.secret
+*.secrets
+*.credentials
+*credentials*.json
+*service-account*.json
+*serviceAccount*.json
+.secrets/
+secrets/
+credentials/
+
+# Supabase & Deployment local state
+.supabase/
+supabase/.temp/
+supabase/.branches/
+.vercel
+
+# Editor directories and OS files
 .vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj
